@@ -87,9 +87,13 @@ def _law_rows(coverage: CoverageResult) -> str:
                        f'<span class="sub">{law.history_versions} versions</span>')
         else:
             earlier = "current text only"
+        annexes = ""
+        if law.annex_count:
+            plural = "annex" if law.annex_count == 1 else "annexes"
+            annexes = f'<span class="sub">{law.annex_count} {plural}</span>'
         rows.append(
             f'<tr><th scope="row">{name}</th>'
-            f'<td class="num">{law.article_count}</td>'
+            f'<td class="num">{law.article_count}{annexes}</td>'
             f'<td class="num">{_text(law.version_date or "not dated")}</td>'
             f'<td class="num">{earlier}</td>'
             f"<td>{_link(law.source_url, 'matsne.gov.ge')}</td></tr>"

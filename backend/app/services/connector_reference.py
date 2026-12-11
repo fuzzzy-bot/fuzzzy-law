@@ -217,13 +217,15 @@ DATA_SOURCES = {
         "how_collected": (
             "Each law's current consolidated version is downloaded from its official page "
             "and stored article by article, word for word, with the page's link and the "
-            "version date. Nothing is rewritten or summarised. " + POLITE_COLLECTION
+            "version date; a law's annexes (lists and tables printed after its articles) are "
+            "stored the same way, their tables row by row. Nothing is rewritten or "
+            "summarised. " + POLITE_COLLECTION
         ),
         "how_kept_current": (
             "Every night at 01:17 UTC (05:17 in Tbilisi) every law's page is downloaded "
             "again. A law whose page shows a new version, or any line that differs, is read "
-            "again; the new texts are checked against the pages (every article present, "
-            "every line word for word) and only then replace the old ones. Each night 50 "
+            "again; the new texts are checked against the pages (every article and annex "
+            "present, every line word for word) and only then replace the old ones. Each night 50 "
             "stored articles chosen at random are also compared with matsne word for word. "
             "If a check fails, the last confirmed texts stay in place; after 3 days without "
             "a successful check every answer carries a warning. Amendments that are adopted "

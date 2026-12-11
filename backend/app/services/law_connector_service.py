@@ -20,6 +20,12 @@ from typing import Any, TypeVar
 from app.config.settings import settings
 from app.schemas.connector_schema import (
     VERSION_UNKNOWN_NOTE,
+    AnnexCell,
+    AnnexResult,
+    AnnexRowItem,
+    AnnexSummary,
+    AnnexTableInfo,
+    AnnexText,
     ArticleHit,
     ArticleRef,
     ArticleText,
@@ -173,6 +179,14 @@ MAX_BROWSE_LIMIT = 300
 MAX_CHANGES_LISTED = 200
 MAX_LAW_TERMS = 3
 DECISION_PASSAGES_PER_CALL = 20
+MAX_ANNEX_ROWS = 100
+ANNEX_ROWS_IN_SEARCH = 3
+ANNEX_TEXT_CHARS = 12000
+FETCH_ANNEX_CHARS = 60000
+ANNEX_NOTE = (
+    "Rows are exactly as printed in the annex. Read the annex's own text (annex.text): its "
+    "notes say what each column means, for example which quantity counts as small."
+)
 
 HISTORY_UNAVAILABLE = (
     "Earlier wordings of the laws are not available on this server. Say that only the "
@@ -220,6 +234,19 @@ def _excerpt(text: str, limit: int = SNIPPET_CHARS) -> str:
 def _flat(text: str) -> str:
     """Text with spacing and quotation-mark style evened out, for comparing wording."""
     return " ".join(text.translate(_QUOTE_MARKS).split())
+
+
+_ANNEX_NUMBER_RE = re.compile(r"(\d+)\s*([¹²³⁴⁵⁶⁷⁸⁹⁰]*)(?:-(\d+))?")
+_SUPERSCRIPT_DIGITS = str.maketrans("¹²³⁴⁵⁶⁷⁸⁹⁰", "1234567890")
+
+
+def _annex_norm(annex: str) -> str | None:
+    """"2", "№2", "დანართი №2", "1¹" or "1-1" → the stored form "2" / "1-1"."""
+    m = _ANNEX_NUMBER_RE.search(annex)
+    if m is None:
+        return None
+    sub = m.group(2).translate(_SUPERSCRIPT_DIGITS) or m.group(3)
+    return f"{m.group(1)}-{sub}" if sub else m.group(1)
 
 
 def _iso_date(value: str | None) -> str | None:
@@ -369,6 +396,7 @@ class LawConnectorService:
     @_stamped
     def list_codes(self) -> CodeList:
         """Every code in the store with its article count, link and version date."""
+        annexes = self._store.annex_counts()
         codes = []
         for document_id, row in sorted(self._code_rows().items()):
             version_date = _first_present(row, CODE_VERSION_COLUMNS)
@@ -376,6 +404,7 @@ class LawConnectorService:
                 code=document_id,
                 name=row["code_name"],
                 article_count=row.get("article_count") or 0,
+                annex_count=annexes.get(document_id, 0),
                 source_url=self._code_url(document_id),
                 version_date=version_date,
                 version_note=None if version_date else VERSION_UNKNOWN_NOTE,
@@ -413,15 +442,29 @@ class LawConnectorService:
         take(self._store.ranked_search(query, limit, document_id), limit)
         take(self._store.ranked_search(query, limit * 2, document_id, match_any=True), limit)
         hits = [self._hit(r, query) for r in rows]
-        return SearchLawResult(
-            query=query,
-            found=bool(hits),
-            results=hits,
-            also_searched=law_terms[:MAX_LAW_TERMS],
-            message=None if hits else (
+        # Annex rows: the law's own words for an everyday one first, then the query.
+        found_rows: dict[str, dict[str, Any]] = {}
+        for phrase in [*law_terms[:MAX_LAW_TERMS], query]:
+            for row in self._store.search_annex_rows(phrase, ANNEX_ROWS_IN_SEARCH, document_id):
+                found_rows.setdefault(row["row_id"], row)
+        annex_rows = [self._annex_row_item(r)
+                      for r in list(found_rows.values())[:ANNEX_ROWS_IN_SEARCH]]
+        message = None
+        if not hits and annex_rows:
+            message = (
+                "No article matched; rows of a law's annex did. Read the annex with get_annex.")
+        elif not hits:
+            message = (
                 "No article matched. Search in Georgian, with the words the law itself "
                 "would use, or use browse_code. Do not answer from memory."
-            ),
+            )
+        return SearchLawResult(
+            query=query,
+            found=bool(hits or annex_rows),
+            results=hits,
+            annex_rows=annex_rows,
+            also_searched=law_terms[:MAX_LAW_TERMS],
+            message=message,
         )
 
     def _hit(self, art: dict[str, Any], query: str) -> ArticleHit:
@@ -719,6 +762,147 @@ class LawConnectorService:
             **base,
         )
 
+    # ── Annexes ──────────────────────────────────────────────
+
+    def _annex_row_item(
+        self, row: dict[str, Any], annex: dict[str, Any] | None = None
+    ) -> AnnexRowItem:
+        annex = annex or row
+        document_id = row["document_id"]
+        return AnnexRowItem(
+            id=f"annex:{document_id}:{row['annex_id'].rsplit('.annex_', 1)[-1]}",
+            code=document_id,
+            code_name=annex.get("code_name"),
+            annex_number=annex["annex_number"],
+            table=row["table_index"],
+            row_number=row.get("row_number"),
+            section=row.get("section"),
+            cells=[AnnexCell(column=c["column"], text=c["text"]) for c in row["cells"]],
+            source_url=annex.get("official_url") or self._code_url(document_id),
+            version_date=annex.get("version_date"),
+        )
+
+    @staticmethod
+    def _annex_text(annex: dict[str, Any]) -> tuple[str, list[AnnexTableInfo]]:
+        """The annex's own lines, a marker where each table stands, and the tables."""
+        lines: list[str] = []
+        tables: list[AnnexTableInfo] = []
+        for block in annex["blocks"]:
+            if block.get("kind") == "text" and block.get("text"):
+                lines.append(block["text"])
+            elif block.get("table"):
+                table = block["table"]
+                number = len(tables) + 1
+                rows = len(table.get("rows") or [])
+                tables.append(AnnexTableInfo(
+                    table=number, caption=table.get("caption"),
+                    columns=table.get("columns") or [], row_count=rows,
+                ))
+                lines.append(f"[table {number}: {rows} rows]")
+        return "\n".join(lines), tables
+
+    @_stamped
+    def get_annex(
+        self,
+        code: str,
+        annex: str | None = None,
+        query: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> AnnexResult:
+        """A law's annexes; one annex with its text and rows; or the rows matching words."""
+        document_id = self._store.resolve_code(code)
+        if document_id is None:
+            return AnnexResult(
+                found=False, code=code,
+                message=f"Unknown code '{code}'. Call list_codes for the available codes.")
+        row = self._code_rows().get(document_id, {})
+        base = {"code": document_id, "code_name": row.get("code_name")}
+        listed = self._store.list_annexes(document_id)
+        if not listed:
+            return AnnexResult(
+                found=False, **base,
+                message="No annex of this law is held. Its articles are read with get_article.")
+        limit = max(1, min(limit, MAX_ANNEX_ROWS))
+        offset = max(0, offset)
+        chosen: dict[str, Any] | None = None
+        if annex:
+            norm = _annex_norm(annex)
+            chosen = self._store.get_annex(document_id, norm) if norm else None
+            if chosen is None:
+                numbers = ", ".join(a["annex_number"] for a in listed)
+                return AnnexResult(
+                    found=False, **base, annexes=self._annex_summaries(listed),
+                    message=f"Annex '{annex}' is not held for this law. Held: {numbers}.")
+        if query and query.strip():
+            annex_id = chosen["annex_id"] if chosen else None
+            found = self._store.search_annex_rows(query, limit, document_id, annex_id)
+            if not found:
+                found = self._store.search_annex_rows(
+                    query, limit, document_id, annex_id, match_any=True)
+            if chosen is None and found:
+                chosen = self._store.get_annex(
+                    document_id, found[0]["annex_id"].rsplit(".annex_", 1)[-1])
+            if not found:
+                return AnnexResult(
+                    found=False, **base, annexes=self._annex_summaries(listed),
+                    annex=self._annex_body(chosen) if chosen else None,
+                    message=(
+                        "No row matched. Search with the words the annex itself prints (for "
+                        "example კანაფის ფისი, not ჰაშიში), or page through its rows with annex "
+                        "and offset. Do not answer from memory."))
+            return AnnexResult(
+                found=True, **base, annex=self._annex_body(chosen) if chosen else None,
+                rows=[self._annex_row_item(r) for r in found],
+                total_rows=len(found), message=ANNEX_NOTE)
+        if chosen is None:
+            return AnnexResult(
+                found=True, **base, annexes=self._annex_summaries(listed),
+                message="Pass annex to read one, or query to find rows in the annexes.")
+        rows, total = self._store.annex_rows(chosen["annex_id"], offset, limit)
+        message = ANNEX_NOTE
+        if offset + len(rows) < total:
+            shown = offset + len(rows)
+            message += (
+                f" Showing rows {offset + 1}-{shown} of {total}; call again with offset={shown}.")
+        return AnnexResult(
+            found=True, **base, annex=self._annex_body(chosen),
+            rows=[self._annex_row_item(r, chosen) for r in rows],
+            total_rows=total, offset=offset, message=message)
+
+    def _annex_summaries(self, listed: list[dict[str, Any]]) -> list[AnnexSummary]:
+        return [
+            AnnexSummary(
+                annex_number=a["annex_number"], title=a.get("title"),
+                row_count=a.get("row_count") or 0, is_repealed=a.get("is_repealed", False),
+                source_url=a.get("official_url") or self._code_url(a["document_id"]),
+            )
+            for a in listed
+        ]
+
+    def _annex_body(self, annex: dict[str, Any]) -> AnnexText:
+        text, tables = self._annex_text(annex)
+        note = None
+        if len(text) > ANNEX_TEXT_CHARS:
+            text = text[:ANNEX_TEXT_CHARS]
+            note = "The annex's text is cut short here; open source_url for the rest."
+        version_date = annex.get("version_date")
+        if not version_date:
+            note = " ".join(n for n in (note, VERSION_UNKNOWN_NOTE) if n)
+        return AnnexText(
+            id=f"annex:{annex['document_id']}:{annex['annex_norm']}",
+            code=annex["document_id"],
+            code_name=annex["code_name"],
+            annex_number=annex["annex_number"],
+            title=annex.get("title"),
+            text=text,
+            tables=tables,
+            is_repealed=annex.get("is_repealed", False),
+            source_url=annex.get("official_url") or self._code_url(annex["document_id"]),
+            version_date=version_date,
+            version_note=note,
+        )
+
     @staticmethod
     def _chapters(articles: list[dict[str, Any]]) -> list[ChapterSummary]:
         grouped: dict[str, list[dict[str, Any]]] = {}
@@ -977,11 +1161,13 @@ class LawConnectorService:
     def get_coverage(self) -> CoverageResult:
         """The laws and court decisions held, how far back, and what is not held."""
         history = {h["document_id"]: h for h in self._history.coverage()}
+        annexes = self._store.annex_counts()
         laws = [
             LawCoverage(
                 code=document_id,
                 name=row["code_name"],
                 article_count=row.get("article_count") or 0,
+                annex_count=annexes.get(document_id, 0),
                 version_date=_first_present(row, CODE_VERSION_COLUMNS),
                 source_url=self._code_url(document_id),
                 history_from=history.get(document_id, {}).get("earliest"),
@@ -1045,6 +1231,15 @@ class LawConnectorService:
             )
             for hit in self.search_law(query, limit=8).results
         ]
+        for row in self.search_law(query, limit=1).annex_rows:
+            if any(item.id == row.id for item in items):
+                continue
+            items.append(SearchResultItem(
+                id=row.id,
+                title=f"{row.code_name}, {row.annex_number}"
+                      + (f", № {row.row_number}" if row.row_number else ""),
+                url=row.source_url,
+            ))
         for decision in self.find_court_practice(query, limit=3).results:
             items.append(SearchResultItem(
                 # "@<passage>" lets fetch open the decision where the match is.
@@ -1080,7 +1275,41 @@ class LawConnectorService:
             )
         if kind == "case":
             return self._fetch_case(rest)
+        if kind == "annex":
+            return self._fetch_annex(rest)
         return None
+
+    def _fetch_annex(self, rest: str) -> FetchResult | None:
+        """An annex: its own text, then every table row with its cells in order."""
+        code, _, number = rest.rpartition(":")
+        document_id = self._store.resolve_code(code)
+        annex = self._store.get_annex(document_id, number) if document_id else None
+        if annex is None:
+            return None
+        body = self._annex_body(annex)
+        rows, _ = self._store.annex_rows(annex["annex_id"], 0, 100000)
+        lines = [body.text, ""]
+        for row in rows:
+            cells = " | ".join(c["text"].replace("\n", " / ") for c in row["cells"])
+            lines.append(f"[table {row['table_index']}] {cells}")
+        text = "\n".join(lines)
+        part_note = None
+        if len(text) > FETCH_ANNEX_CHARS:
+            text = text[:FETCH_ANNEX_CHARS]
+            part_note = "The annex is cut short here; use get_annex with query for a row."
+        return FetchResult(
+            id=body.id,
+            title=f"{body.code_name}, {body.annex_number}"
+                  + (f" — {body.title}" if body.title else ""),
+            text=text,
+            url=body.source_url,
+            metadata={k: v for k, v in {
+                "version_date": body.version_date,
+                "columns_note": ANNEX_NOTE,
+                "part_note": part_note,
+                "notice": body.notice,
+            }.items() if v},
+        )
 
     def _fetch_case(self, rest: str) -> FetchResult | None:
         """Part of a decision: its opening, or the passages around ``@<passage>``."""
