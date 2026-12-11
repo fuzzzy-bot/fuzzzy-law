@@ -38,12 +38,14 @@ matsne.gov.ge-ის ოფიციალური ბმულით და �
 
 ### რა ინახება
 
-2026 წლის 21 ნოემბრის მდგომარეობით:
+2026 წლის 11 დეკემბრის მდგომარეობით:
 
-- **24 კანონი**, 6,517 მუხლი: კონსტიტუცია, სამოქალაქო, სისხლის, შრომის, საგადასახადო,
+- **25 კანონი**, 6,561 მუხლი: კონსტიტუცია, სამოქალაქო, სისხლის, შრომის, საგადასახადო,
   ადმინისტრაციული და საპროცესო კოდექსები, ოჯახში ძალადობის, იურიდიული დახმარების, პაციენტის
-  უფლებების, პერსონალურ მონაცემთა დაცვის, სოციალური დახმარების, პენსიის და სხვა კანონები.
-  სრული სია: https://law-api.fuzzzycore.com/coverage
+  უფლებების, პერსონალურ მონაცემთა დაცვის, სოციალური დახმარების, პენსიის, ნარკოტიკული
+  საშუალებების და სხვა კანონები. სრული სია: https://law-api.fuzzzycore.com/coverage
+- **კანონების დანართები**: ჩამონათვალი და ცხრილები სტრიქონ-სტრიქონ, მაგალითად ნარკოტიკული
+  საშუალებების მცირე, დიდი და განსაკუთრებით დიდი ოდენობების ცხრილი.
 - **ადრინდელი რედაქციები** დაახლოებით 2016 წლიდან (ზოგ კანონზე უფრო ადრიდანაც).
 - **8,473 სასამართლო გადაწყვეტილება**: უზენაესი სასამართლოს 8,116 (2004-2026, მისი
   გამოქვეყნებული კრებულებიდან), დიდი პალატის 29 და საკონსტიტუციო სასამართლოს 328.
@@ -58,7 +60,7 @@ matsne.gov.ge-ის ოფიციალური ბმულით და �
 
 ### შეზღუდვები
 
-- მხოლოდ 24 კანონი ინახება. მთავრობის დადგენილებები, ბრძანებები, მუნიციპალური აქტები,
+- მხოლოდ 25 კანონი ინახება. მთავრობის დადგენილებები, ბრძანებები, მუნიციპალური აქტები,
   საერთაშორისო ხელშეკრულებები და ქალაქისა და სააპელაციო სასამართლოების გადაწყვეტილებები არ
   ინახება.
 - ძიება სიტყვებით მუშაობს და არა აზრით. საუკეთესოდ ქართული სამართლებრივი ტერმინებით მუშაობს.
@@ -117,11 +119,14 @@ to go to court?"
 
 ### What it holds
 
-As of 21 November 2026:
+As of 11 December 2026:
 
-- **24 laws**, 6,517 articles: the Constitution, the Civil, Criminal, Labour, Tax, administrative and
+- **25 laws**, 6,561 articles: the Constitution, the Civil, Criminal, Labour, Tax, administrative and
   procedure codes, and the laws on domestic violence, legal aid, patients' rights, personal data,
-  social assistance, pensions and more. Full list: https://law-api.fuzzzycore.com/coverage
+  social assistance, pensions, narcotic drugs and more. Full list:
+  https://law-api.fuzzzycore.com/coverage
+- **Annexes of the laws**: lists and tables row by row, such as the table of small, large and
+  especially large quantities of narcotic drugs.
 - **Earlier wordings** from about 2016 (earlier for some laws).
 - **8,473 court decisions**: 8,116 of the Supreme Court (2004-2026, from its published collections),
   29 of its Grand Chamber and 328 of the Constitutional Court.
@@ -136,7 +141,7 @@ are not yet updated automatically: new collections are added by hand. Details:
 
 ### Limits
 
-- Only 24 laws are held. Government and ministerial orders, municipal acts, international treaties and
+- Only 25 laws are held. Government and ministerial orders, municipal acts, international treaties and
   decisions of city and appeal courts are not.
 - Search matches words, not meaning. It works best with Georgian legal terms.
 - For a past date the service returns the newest matsne version dated on or before that day. A change
