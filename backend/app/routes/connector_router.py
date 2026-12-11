@@ -25,6 +25,7 @@ from app.schemas.connector_schema import (
     MAX_DATE_CHARS,
     MAX_ID_CHARS,
     MAX_QUERY_CHARS,
+    AnnexResult,
     CodeList,
     CodeStructure,
     CourtDecisionText,
@@ -132,6 +133,26 @@ async def browse_code(
 ) -> CodeStructure:
     """Chapters of a code, or article numbers and titles."""
     return get_law_connector_service().browse_code(code, chapter, offset, limit)
+
+
+@router.get("/annexes", operation_id="getAnnex", summary="Read a law's annexes and their tables")
+async def get_annex(
+    code: CodeQuery,
+    annex: Annotated[str | None, Query(
+        max_length=MAX_ARTICLE_CHARS, description="Optional annex number, e.g. 2."
+    )] = None,
+    query: Annotated[str | None, Query(
+        max_length=MAX_QUERY_CHARS,
+        description="Optional words to find in the annex's table rows, in the annex's own words.",
+    )] = None,
+    offset: Annotated[int, Query(ge=0, description="Paging offset.")] = 0,
+    limit: Annotated[int, Query(ge=1, le=100, description="Rows per page.")] = 50,
+) -> AnnexResult:
+    """A law's annexes; one annex's text and rows; or the rows matching words.
+
+    Read the annex's notes before saying what a figure means.
+    """
+    return get_law_connector_service().get_annex(code, annex, query, offset, limit)
 
 
 @router.get(

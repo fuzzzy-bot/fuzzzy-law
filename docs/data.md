@@ -8,13 +8,14 @@
 
 | რა | წყარო | როგორ ახლდება |
 |---|---|---|
-| კანონების მოქმედი ტექსტი (24 კანონი) | [matsne.gov.ge](https://matsne.gov.ge), საქართველოს საკანონმდებლო მაცნე | ყოველ ღამე 01:17 UTC-ზე |
+| კანონების მოქმედი ტექსტი (25 კანონი) | [matsne.gov.ge](https://matsne.gov.ge), საქართველოს საკანონმდებლო მაცნე | ყოველ ღამე 01:17 UTC-ზე |
 | მუხლების ადრინდელი რედაქციები | matsne.gov.ge, ყოველი კანონის კონსოლიდირებული რედაქციები დაახლოებით 2016 წლიდან | ყოველ ღამე ემატება ახალი რედაქცია; შენახული არ იცვლება |
 | უზენაესი სასამართლოს გადაწყვეტილებები (დიდი პალატის ჩათვლით) | [supremecourt.ge](https://www.supremecourt.ge), სასამართლოს გამოქვეყნებული კრებულები | ჯერ ხელით, ახალი კრებულების დამატებისას |
 | საკონსტიტუციო სასამართლოს გადაწყვეტილებები | [constcourt.ge](https://www.constcourt.ge) | ჯერ ხელით |
 
-ყოველი კანონი ინახება მუხლ-მუხლ, სიტყვასიტყვით, matsne-ის ბმულით და რედაქციის თარიღით. არაფერი
-გადაწერილი ან შემოკლებული არ არის. საიტებიდან ვიღებთ ისე, როგორც ისინი გვაძლევენ ნებას: ვიცავთ
+ყოველი კანონი ინახება მუხლ-მუხლ, სიტყვასიტყვით, matsne-ის ბმულით და რედაქციის თარიღით. კანონის
+დანართებიც (მუხლების შემდეგ დაბეჭდილი ჩამონათვალი და ცხრილები) ასევე ინახება, ცხრილები სტრიქონ-სტრიქონ.
+არაფერი გადაწერილი ან შემოკლებული არ არის. საიტებიდან ვიღებთ ისე, როგორც ისინი გვაძლევენ ნებას: ვიცავთ
 robots.txt-ის წესებს, ვგზავნით ერთ მოთხოვნას ერთდროულად, არანაკლებ 10 წამის ინტერვალით.
 
 ### როგორ რჩება ახალი
@@ -35,7 +36,7 @@ robots.txt-ის წესებს, ვგზავნით ერთ მო�
 
 ### რა არ ინახება
 
-24 კანონს გარდა სხვა არაფერი: მთავრობისა და სამინისტროების ბრძანებები და დადგენილებები,
+25 კანონს გარდა სხვა არაფერი: მთავრობისა და სამინისტროების ბრძანებები და დადგენილებები,
 მუნიციპალური აქტები, ქალაქის (რაიონის) და სააპელაციო სასამართლოების გადაწყვეტილებები,
 საერთაშორისო ხელშეკრულებები და ადამიანის უფლებათა ევროპული სასამართლოს გადაწყვეტილებები,
 კანონპროექტები. უზენაესი სასამართლოს კრებულები სასამართლოს მიერ შერჩეული გადაწყვეტილებებია და არა
@@ -67,13 +68,14 @@ robots.txt-ის წესებს, ვგზავნით ერთ მო�
 
 | What | Source | Updated |
 |---|---|---|
-| Current text of 24 laws | [matsne.gov.ge](https://matsne.gov.ge), the Legislative Herald of Georgia | every night at 01:17 UTC |
+| Current text of 25 laws | [matsne.gov.ge](https://matsne.gov.ge), the Legislative Herald of Georgia | every night at 01:17 UTC |
 | Earlier wordings of articles | matsne.gov.ge, each law's consolidated versions from about 2016 | a new version is added each night; stored ones never change |
 | Supreme Court decisions (including the Grand Chamber) | [supremecourt.ge](https://www.supremecourt.ge), the court's published collections | by hand for now, when new collections are added |
 | Constitutional Court judgments | [constcourt.ge](https://www.constcourt.ge) | by hand for now |
 
-Each law is stored article by article, word for word, with the matsne link and the version date.
-Nothing is rewritten or summarised. We download the way each site allows: robots.txt is followed, one
+Each law is stored article by article, word for word, with the matsne link and the version date. A
+law's annexes (lists and tables printed after its articles) are stored the same way, their tables row
+by row, each cell with its column. Nothing is rewritten or summarised. We download the way each site allows: robots.txt is followed, one
 request at a time, at least 10 seconds apart.
 
 ### How it stays current
@@ -94,7 +96,7 @@ are no longer online and could not be included.
 
 ### What is not held
 
-Anything beyond the 24 laws: government and ministerial orders, municipal acts, decisions of city
+Anything beyond the 25 laws: government and ministerial orders, municipal acts, decisions of city
 (district) courts and courts of appeal, international treaties and judgments of the European Court of
 Human Rights, draft laws. The Supreme Court's collections are a selection the court makes, not every
 decision: no match is not proof that no decision exists.

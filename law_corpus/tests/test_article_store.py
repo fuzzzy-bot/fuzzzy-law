@@ -45,7 +45,7 @@ def test_store_carries_official_source_fields(tmp_path: Path) -> None:
     build_article_store.build(_write_parsed(tmp_path), out)
     conn = sqlite3.connect(out)
     conn.row_factory = sqlite3.Row
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
     code = conn.execute("SELECT * FROM codes").fetchone()
     assert code["version_date"] == "2026-06-24"
     assert code["version_url"] == "https://matsne.gov.ge/ka/document/view/29962?publication=178"

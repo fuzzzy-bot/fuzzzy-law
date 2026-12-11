@@ -11,6 +11,7 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 from pipeline.models.document_metadata import DocumentMetadata
+from pipeline.models.legal_annex import LegalAnnex
 from pipeline.models.legal_article import LegalArticle
 
 
@@ -23,6 +24,9 @@ class LegalDocument(BaseModel):
 
     metadata: DocumentMetadata
     articles: list[LegalArticle] = Field(default_factory=list)
+    annexes: list[LegalAnnex] = Field(
+        default_factory=list, description="Annexes (დანართი) printed after the articles.",
+    )
 
     # Optional raw content (kept for debugging; not serialised by default)
     raw_html: Optional[str] = Field(default=None, exclude=True)

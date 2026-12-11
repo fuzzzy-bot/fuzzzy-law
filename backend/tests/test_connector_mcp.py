@@ -20,7 +20,7 @@ from app.routes.connector_mcp import TOOL_DESCRIPTIONS, build_connector_mcp_serv
 EXPECTED_TOOLS = {
     "list_codes", "search_law", "get_article", "browse_code",
     "find_court_practice", "verify_citation", "search", "fetch",
-    "list_changes", "get_court_decision", "get_coverage", "find_legal_aid",
+    "list_changes", "get_court_decision", "get_coverage", "find_legal_aid", "get_annex",
 }
 GEORGIAN = range(0x10D0, 0x1100)
 

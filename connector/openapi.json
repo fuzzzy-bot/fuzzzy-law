@@ -378,6 +378,117 @@
         }
       }
     },
+    "/api/v1/connector/annexes": {
+      "get": {
+        "tags": [
+          "law connector"
+        ],
+        "summary": "Read a law's annexes and their tables",
+        "description": "A law's annexes; one annex's text and rows; or the rows matching words.\n\nRead the annex's notes before saying what a figure means.",
+        "operationId": "getAnnex",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 120,
+              "description": "Code id from listCodes (e.g. civil_code) or its Georgian name.",
+              "title": "Code"
+            },
+            "description": "Code id from listCodes (e.g. civil_code) or its Georgian name."
+          },
+          {
+            "name": "annex",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional annex number, e.g. 2.",
+              "title": "Annex"
+            },
+            "description": "Optional annex number, e.g. 2."
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional words to find in the annex's table rows, in the annex's own words.",
+              "title": "Query"
+            },
+            "description": "Optional words to find in the annex's table rows, in the annex's own words."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Paging offset.",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Paging offset."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Rows per page.",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Rows per page."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnexResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/connector/court-practice": {
       "get": {
         "tags": [
@@ -610,6 +721,406 @@
   },
   "components": {
     "schemas": {
+      "AnnexCell": {
+        "properties": {
+          "column": {
+            "type": "string",
+            "title": "Column",
+            "description": "The column's label from the table header."
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The cell exactly as printed; lines joined by newline."
+          }
+        },
+        "type": "object",
+        "required": [
+          "column",
+          "text"
+        ],
+        "title": "AnnexCell"
+      },
+      "AnnexResult": {
+        "properties": {
+          "data_current_as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Current As Of",
+            "description": "Date (ISO) the stored law texts were last confirmed against matsne.gov.ge. Tell the person this date."
+          },
+          "freshness_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freshness Warning",
+            "description": "Set when that check is overdue or its date is unknown; pass the warning on with the answer."
+          },
+          "found": {
+            "type": "boolean",
+            "title": "Found"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "code_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Name"
+          },
+          "annexes": {
+            "items": {
+              "$ref": "#/components/schemas/AnnexSummary"
+            },
+            "type": "array",
+            "title": "Annexes",
+            "description": "The law's annexes, when no annex was named."
+          },
+          "annex": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnnexText"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/AnnexRowItem"
+            },
+            "type": "array",
+            "title": "Rows",
+            "description": "Table rows: the rows matching query, or one page of the annex's rows."
+          },
+          "total_rows": {
+            "type": "integer",
+            "title": "Total Rows",
+            "default": 0
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset",
+            "default": 0
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "notice": {
+            "type": "string",
+            "title": "Notice",
+            "default": "ეს არის კანონის ტექსტი და წყარო, არა იურიდიული კონსულტაცია. ოფიციალური ტექსტი: matsne.gov.ge. This is law text and its source, not legal advice. The official text is on matsne.gov.ge; for important decisions consult a lawyer."
+          }
+        },
+        "type": "object",
+        "required": [
+          "found",
+          "code"
+        ],
+        "title": "AnnexResult"
+      },
+      "AnnexRowItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "Stable id, usable with fetch: annex:<code>:<annex number>."
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "code_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Name"
+          },
+          "annex_number": {
+            "type": "string",
+            "title": "Annex Number",
+            "description": "As printed, e.g. 'დანართი №2'."
+          },
+          "table": {
+            "type": "integer",
+            "title": "Table",
+            "description": "Which table of the annex, from 1."
+          },
+          "row_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Number",
+            "description": "The row's own number as printed in the table."
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section",
+            "description": "The section heading the row stands under, if any."
+          },
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/AnnexCell"
+            },
+            "type": "array",
+            "title": "Cells"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url",
+            "description": "Official matsne.gov.ge link to the annex."
+          },
+          "version_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "annex_number",
+          "table",
+          "cells",
+          "source_url"
+        ],
+        "title": "AnnexRowItem"
+      },
+      "AnnexSummary": {
+        "properties": {
+          "annex_number": {
+            "type": "string",
+            "title": "Annex Number",
+            "description": "As printed, e.g. 'დანართი №2'; pass its number to get_annex."
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "row_count": {
+            "type": "integer",
+            "title": "Row Count",
+            "description": "Table rows the annex holds."
+          },
+          "is_repealed": {
+            "type": "boolean",
+            "title": "Is Repealed",
+            "default": false
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "annex_number",
+          "row_count",
+          "source_url"
+        ],
+        "title": "AnnexSummary"
+      },
+      "AnnexTableInfo": {
+        "properties": {
+          "table": {
+            "type": "integer",
+            "title": "Table",
+            "description": "Number of the table in the annex, from 1."
+          },
+          "caption": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption",
+            "description": "The line printed above the table."
+          },
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "row_count": {
+            "type": "integer",
+            "title": "Row Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "table",
+          "columns",
+          "row_count"
+        ],
+        "title": "AnnexTableInfo"
+      },
+      "AnnexText": {
+        "properties": {
+          "source_url": {
+            "type": "string",
+            "title": "Source Url",
+            "description": "Official matsne.gov.ge link for this text."
+          },
+          "version_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Date",
+            "description": "Date of the consolidated version this text comes from."
+          },
+          "in_force_since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Force Since",
+            "description": "Date this article's current wording took effect, if known."
+          },
+          "version_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Note",
+            "description": "Present when a version date is unknown or text may be incomplete."
+          },
+          "notice": {
+            "type": "string",
+            "title": "Notice",
+            "default": "ეს არის კანონის ტექსტი და წყარო, არა იურიდიული კონსულტაცია. ოფიციალური ტექსტი: matsne.gov.ge. This is law text and its source, not legal advice. The official text is on matsne.gov.ge; for important decisions consult a lawyer."
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "code_name": {
+            "type": "string",
+            "title": "Code Name"
+          },
+          "annex_number": {
+            "type": "string",
+            "title": "Annex Number"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The annex's own text as printed (titles and notes), with a marker [table N] where each table stands. The notes say what the columns mean."
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/AnnexTableInfo"
+            },
+            "type": "array",
+            "title": "Tables"
+          },
+          "is_repealed": {
+            "type": "boolean",
+            "title": "Is Repealed",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_url",
+          "id",
+          "code",
+          "code_name",
+          "annex_number",
+          "text"
+        ],
+        "title": "AnnexText"
+      },
       "ArticleHit": {
         "properties": {
           "source_url": {
@@ -1280,6 +1791,12 @@
           "article_count": {
             "type": "integer",
             "title": "Article Count"
+          },
+          "annex_count": {
+            "type": "integer",
+            "title": "Annex Count",
+            "description": "Annexes (დანართი) held for this law; read them with get_annex.",
+            "default": 0
           }
         },
         "type": "object",
@@ -2014,6 +2531,11 @@
             "type": "integer",
             "title": "Article Count"
           },
+          "annex_count": {
+            "type": "integer",
+            "title": "Annex Count",
+            "default": 0
+          },
           "version_date": {
             "anyOf": [
               {
@@ -2368,6 +2890,14 @@
             },
             "type": "array",
             "title": "Results"
+          },
+          "annex_rows": {
+            "items": {
+              "$ref": "#/components/schemas/AnnexRowItem"
+            },
+            "type": "array",
+            "title": "Annex Rows",
+            "description": "Rows of annex tables (lists, quantities) holding every word asked; read the annex's notes with get_annex before saying what a figure means."
           },
           "also_searched": {
             "items": {

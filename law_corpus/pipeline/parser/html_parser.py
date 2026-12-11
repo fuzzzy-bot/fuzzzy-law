@@ -22,6 +22,11 @@ form in text ("259¹"); article ids and anchors use "259-1".
 Bracketed headings ("[მუხლი 44². … (ამოქმედდეს 2027 წლის …)]") are
 future wordings and are stored as not yet in force.
 
+Annexes (დანართი) printed after the articles are not article text: an annex
+label closes the open article, and the annexes are read on their own, with
+their tables row by row (``annex_parser``). Only a heading matsne itself marks
+as an article starts an article again after an annex label.
+
 matsne's own slips in a heading are read as it meant them: an invisible
 character inside a superscript ("306<sup>\u200b3</sup>") and a heading
 marked as an article that lacks the full stop after its number
@@ -41,6 +46,7 @@ from pipeline.models.document_metadata import DocumentMetadata
 from pipeline.models.legal_article import ArticleParagraph, LegalArticle
 from pipeline.models.legal_document import LegalDocument
 from pipeline.models.scrape_result import ContentFormat, ScrapeResult
+from pipeline.parser.annex_parser import is_annex_label, read_annexes
 from pipeline.parser.base_parser import BaseParser
 from pipeline.parser.metadata_extractor import MetadataExtractor
 from pipeline.utils.georgian_text import (
@@ -108,6 +114,8 @@ _SKIP_CLASSES = {
     "gansakutrebulinacilixml",
 }
 _NOTE_CLASSES = {"mypetit"}
+# A bare <div> that starts like a numbered paragraph or sub-point of an article.
+_BARE_PARAGRAPH_RE = re.compile(r"^(?:\d+[" + _SUP + r"]*\.|[ა-ჰ][" + _SUP + r"]*\))\s+\S")
 # Table-layout pages: the content tables that stand outside every article.
 _OUTSIDE_ARTICLES_RE = re.compile(r";(?:HEADER|FOOTER):\d+;_Content$")
 # Classes that mark a <div> as law text when matsne writes it in place of a <p>.
@@ -120,10 +128,11 @@ _DIV_TEXT_CLASSES = (
 @dataclass
 class _Block:
     """One piece of the document in reading order."""
-    kind: str            # "book" | "part" | "chapter" | "title" | "article" | "body"
+    kind: str            # "book" | "part" | "chapter" | "title" | "article" | "body" | "annex"
     text: str
     anchor: str | None = None
     title_of: str | None = None   # for kind == "title": which level it names
+    marked: bool = False          # matsne marks it as an article (class or anchor)
 
 
 def element_text(el: Tag) -> str:
@@ -174,15 +183,20 @@ class HtmlLegalParser(BaseParser):
             html_text, result.document_id, seed_meta,
         )
         articles = self._extract_articles(soup, result.document_id, metadata)
+        annexes = read_annexes(
+            soup.find(id="maindoc") or soup, result.document_id, metadata.title_ka,
+            element_text, self._is_amendment_note, self._is_marked_article,
+        )
 
         logger.info(
-            "Parsed %s: %d articles extracted",
-            result.document_id, len(articles),
+            "Parsed %s: %d articles, %d annexes extracted",
+            result.document_id, len(articles), len(annexes),
         )
 
         return LegalDocument(
             metadata=metadata,
             articles=articles,
+            annexes=annexes,
             raw_html=html_text,
         )
 
@@ -208,6 +222,10 @@ class HtmlLegalParser(BaseParser):
             if classes & _NOTE_CLASSES or self._is_amendment_note(text):
                 continue
             marked_article = "muxlixml" in classes or bool(anchor)
+            if p.name in ("p", "div") and p.find_parent("table") is None and is_annex_label(
+                    text, classes, bool(anchor)):
+                yield _Block("annex", text, anchor)
+                continue
             heading = self._article_heading(text, marked_article)
             if classes & _BOOK_CLASSES or (anchor and BOOK_RE.match(text)):
                 yield _Block("book", text, anchor)
@@ -219,9 +237,20 @@ class HtmlLegalParser(BaseParser):
                 level = _TITLE_CLASSES[next(iter(classes & set(_TITLE_CLASSES)))]
                 yield _Block("title", text, anchor, title_of=level)
             elif heading and (marked_article or len(text) < 300):
-                yield _Block("article", heading, anchor)
+                yield _Block("article", heading, anchor, marked=marked_article)
             else:
                 yield _Block("body", text)
+
+    @classmethod
+    def _is_marked_article(cls, el: Tag) -> bool:
+        """Whether a paragraph outside any table is a heading matsne marks as an article."""
+        if el.find_parent("table") is not None:
+            return False
+        classes = {c.lower() for c in (el.get("class") or [])}
+        if "muxlixml" not in classes and el.find("a", class_="oldStyleDocumentPart") is None:
+            return False
+        text = " ".join(el.get_text().split())
+        return len(text) < 600 and cls._article_heading(text, True) is not None
 
     @staticmethod
     def _article_heading(text: str, marked: bool) -> str | None:
@@ -246,8 +275,10 @@ class HtmlLegalParser(BaseParser):
         Only an element with no block nested in it. Inside a table it is a
         cell's text (a rate, a product, a district) and is read like the
         cells matsne writes as ``<p>``. Outside a table, only a ``<div>``
-        that carries a law-text class or is an anchored article or structure
-        heading; every other one is layout, a label or an amendment note.
+        that carries a law-text class, is an anchored article or structure
+        heading, or starts like a numbered paragraph ("3. …", "ა) …"), which
+        matsne sometimes writes as a bare ``<div>`` after an amendment; every
+        other one is layout, a label or an amendment note.
         """
         if div.find(["p", "div", "td", "table"]) is not None:
             return False
@@ -258,7 +289,7 @@ class HtmlLegalParser(BaseParser):
         if classes & _DIV_TEXT_CLASSES:
             return True
         if not anchor:
-            return False
+            return bool(_BARE_PARAGRAPH_RE.match(" ".join(div.get_text().split())))
         heading = " ".join(div.get_text().split())
         return len(heading) < 300 and any(
             pattern.match(heading)
@@ -272,7 +303,7 @@ class HtmlLegalParser(BaseParser):
             if table_id.endswith("_Title"):
                 text = element_text(table)
                 if "ARTICLE:" in table_id and ARTICLE_RE.match(text):
-                    yield _Block("article", text, anchor)
+                    yield _Block("article", text, anchor, marked=True)
                 elif "CHAPTER:" in table_id and CHAPTER_RE.match(text):
                     yield _Block("chapter", text, anchor)
             elif table_id.endswith("_Content"):
@@ -315,6 +346,7 @@ class HtmlLegalParser(BaseParser):
         book = part = chapter = None
         header: _Block | None = None
         body: list[str] = []
+        in_annex = False
 
         def flush() -> None:
             if header is not None:
@@ -323,6 +355,16 @@ class HtmlLegalParser(BaseParser):
                 ))
 
         for block in self._blocks(soup):
+            if block.kind == "annex":
+                flush()
+                header, body, in_annex = None, [], True
+                continue
+            if in_annex:
+                # Annex text is read on its own; only a heading matsne marks as an
+                # article starts article text again.
+                if block.kind != "article" or not block.marked:
+                    continue
+                in_annex = False
             if block.kind == "body":
                 if header is not None:
                     body.append(block.text)
