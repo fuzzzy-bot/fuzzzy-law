@@ -300,3 +300,29 @@ def test_second_run_at_the_same_time_is_refused(site: dict) -> None:
     status = dr.run(site["data"], site["work"], fetch=fetch_while_running, now=lambda: NOW)
 
     assert status["last_run_ok"] is True
+
+
+def _with_annex(html: str, small: str) -> str:
+    annex = (
+        '<p class="danartixml"><a class="oldStyleDocumentPart" name="part_90">დანართი №1</a></p>'
+        '<table border="1"><tr><td><p>№</p></td><td><p>დასახელება</p></td><td><p>მცირე</p></td></tr>'
+        f'<tr><td><p>1</p></td><td><p>საცდელი ფისი</p></td><td><p>{small}</p></td></tr></table>'
+    )
+    return html.replace("</div></body>", f"{annex}</div></body>")
+
+
+def test_changed_annex_row_is_found_and_read_again(site: dict) -> None:
+    pages = {**site["pages"], "labour_code": _with_annex(site["pages"]["labour_code"], "0,05")}
+    first = _run(site, pages)
+    assert first["codes"]["labour_code"]["status"] == "text differs"   # the annex was not held
+    assert first["last_run_ok"] is True and first["updated"] == ["labour_code"]
+
+    changed = {**pages, "labour_code": _with_annex(site["pages"]["labour_code"], "0,1")}
+    status = _run(site, changed)
+
+    assert status["codes"]["labour_code"]["status"] == "text differs"
+    assert status["updated"] == ["labour_code"] and status["last_run_ok"] is True
+    conn = sqlite3.connect(site["data"] / dr.STORE_FILE)
+    cells = conn.execute("SELECT cells_json FROM annex_rows").fetchone()[0]
+    conn.close()
+    assert json.loads(cells)[2] == {"column": "მცირე", "text": "0,1"}
