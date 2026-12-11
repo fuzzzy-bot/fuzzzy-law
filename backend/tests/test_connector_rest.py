@@ -13,7 +13,7 @@ from app.routes.connector_router import connector_openapi
 
 GPT_OPERATIONS = {
     "listCodes", "searchLaw", "getArticle", "browseCode", "findCourtPractice", "verifyCitation",
-    "listChanges", "getCourtDecision", "getCoverage", "findLegalAid",
+    "listChanges", "getCourtDecision", "getCoverage", "findLegalAid", "getAnnex",
 }
 
 

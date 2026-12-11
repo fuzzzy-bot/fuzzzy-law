@@ -33,6 +33,7 @@ from app.schemas.connector_schema import (
     MAX_ID_CHARS,
     MAX_QUERY_CHARS,
     MAX_QUOTE_CHARS,
+    AnnexResult,
     CodeList,
     CodeStructure,
     CourtDecisionText,
@@ -97,6 +98,14 @@ TOOL_DESCRIPTIONS = {
     "browse_code": (
         "Show a code's structure: its chapters, or the article numbers and titles of one "
         "chapter. კოდექსის სტრუქტურა: თავები ან ერთი თავის მუხლების ნომრები და სათაურები."
+    ),
+    "get_annex": (
+        "Read a law's annexes (დანართი): lists and tables printed after its articles, such as "
+        "the narcotics law's drug quantity table (small, large and especially large amounts). "
+        "Without annex, lists the annexes held. With query, finds table rows in the annex's own "
+        "words (კანაფის ფისი, not ჰაშიში) and returns each cell with its column. Read the "
+        "annex's notes (annex.text) before saying what a figure means. კანონის დანართები: "
+        "ჩამონათვალი და ცხრილები, სტრიქონი სვეტების მიხედვით."
     ),
     "find_court_practice": (
         "Find real decisions of Georgian courts on an issue: case number, court, date, "
@@ -252,6 +261,22 @@ def build_connector_mcp_server(service: LawConnectorService | None = None) -> MC
         limit: Annotated[int, Field(ge=1, le=300, description="Articles per page.")] = 200,
     ) -> CodeStructure:
         return svc().browse_code(code, chapter, offset, limit)
+
+    @tool("get_annex")
+    def get_annex(
+        code: CodeArg,
+        annex: Annotated[str | None, NumberAsText, Field(
+            max_length=MAX_ARTICLE_CHARS,
+            description="Optional annex number as printed, e.g. 2 (for დანართი №2).",
+        )] = None,
+        query: Annotated[str | None, Field(max_length=MAX_QUERY_CHARS, description=(
+            "Optional: words to find in the annex's table rows, as the annex prints them, "
+            "e.g. 'კანაფის ფისი' or 'მარიხუანა'."
+        ))] = None,
+        offset: Annotated[int, Field(ge=0, description="Skip this many rows.")] = 0,
+        limit: Annotated[int, Field(ge=1, le=100, description="Rows per page.")] = 50,
+    ) -> AnnexResult:
+        return svc().get_annex(code, annex, query, offset, limit)
 
     @tool("find_court_practice")
     def find_court_practice(

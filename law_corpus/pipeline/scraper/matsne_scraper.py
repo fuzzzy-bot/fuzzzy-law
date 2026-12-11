@@ -68,6 +68,7 @@ SEED_LAWS: list[dict[str, Any]] = [
     {"document_id": "juvenile_justice_code", "title_ka": "არასრულწლოვანთა მართლმსაჯულების კოდექსი", "title_en": "Juvenile Justice Code", "url": "https://matsne.gov.ge/ka/document/view/2877281", "priority": "P1", "document_type": "code"},
     {"document_id": "social_assistance_law", "title_ka": "სოციალური დახმარების შესახებ", "title_en": "Law on Social Assistance", "url": "https://matsne.gov.ge/ka/document/view/23098", "priority": "P1", "document_type": "law"},
     {"document_id": "state_pension_law", "title_ka": "სახელმწიფო პენსიის შესახებ", "title_en": "Law on State Pensions", "url": "https://matsne.gov.ge/ka/document/view/27946", "priority": "P1", "document_type": "law"},
+    {"document_id": "narcotics_law", "title_ka": "ნარკოტიკული საშუალებების, ფსიქოტროპული ნივთიერებების, პრეკურსორებისა და ნარკოლოგიური დახმარების შესახებ", "title_en": "Law on Narcotic Drugs, Psychotropic Substances, Precursors and Narcological Assistance", "url": "https://matsne.gov.ge/ka/document/view/1670322", "priority": "P1", "document_type": "law"},
 ]
 
 

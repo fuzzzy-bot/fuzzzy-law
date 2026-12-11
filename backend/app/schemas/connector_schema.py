@@ -73,6 +73,8 @@ class CodeSummary(SourcedItem):
     code: str = Field(description="Code identifier to pass to other tools, e.g. civil_code.")
     name: str = Field(description="Official Georgian name of the code.")
     article_count: int
+    annex_count: int = Field(
+        default=0, description="Annexes (დანართი) held for this law; read them with get_annex.")
 
 
 class CodeList(DataStamp):
@@ -93,10 +95,35 @@ class ArticleHit(SourcedItem):
     is_repealed: bool = False
 
 
+class AnnexCell(BaseModel):
+    column: str = Field(description="The column's label from the table header.")
+    text: str = Field(description="The cell exactly as printed; lines joined by newline.")
+
+
+class AnnexRowItem(BaseModel):
+    id: str = Field(description="Stable id, usable with fetch: annex:<code>:<annex number>.")
+    code: str
+    code_name: str | None = None
+    annex_number: str = Field(description="As printed, e.g. 'დანართი №2'.")
+    table: int = Field(description="Which table of the annex, from 1.")
+    row_number: str | None = Field(
+        default=None, description="The row's own number as printed in the table.")
+    section: str | None = Field(
+        default=None, description="The section heading the row stands under, if any.")
+    cells: list[AnnexCell]
+    source_url: str = Field(description="Official matsne.gov.ge link to the annex.")
+    version_date: str | None = None
+
+
 class SearchLawResult(DataStamp):
     query: str
     found: bool
     results: list[ArticleHit]
+    annex_rows: list[AnnexRowItem] = Field(
+        default_factory=list,
+        description="Rows of annex tables (lists, quantities) holding every word asked; "
+                    "read the annex's notes with get_annex before saying what a figure means.",
+    )
     also_searched: list[str] = Field(
         default_factory=list,
         description="The law's own terms the search added for everyday words in the query.",
@@ -293,10 +320,58 @@ class CourtDecisionText(DataStamp):
     notice: str = NOT_LEGAL_ADVICE
 
 
+class AnnexSummary(BaseModel):
+    annex_number: str = Field(
+        description="As printed, e.g. 'დანართი №2'; pass its number to get_annex.")
+    title: str | None = None
+    row_count: int = Field(description="Table rows the annex holds.")
+    is_repealed: bool = False
+    source_url: str
+
+
+class AnnexTableInfo(BaseModel):
+    table: int = Field(description="Number of the table in the annex, from 1.")
+    caption: str | None = Field(default=None, description="The line printed above the table.")
+    columns: list[str]
+    row_count: int
+
+
+class AnnexText(SourcedItem):
+    id: str
+    code: str
+    code_name: str
+    annex_number: str
+    title: str | None = None
+    text: str = Field(
+        description="The annex's own text as printed (titles and notes), with a marker "
+                    "[table N] where each table stands. The notes say what the columns mean."
+    )
+    tables: list[AnnexTableInfo] = Field(default_factory=list)
+    is_repealed: bool = False
+
+
+class AnnexResult(DataStamp):
+    found: bool
+    code: str
+    code_name: str | None = None
+    annexes: list[AnnexSummary] = Field(
+        default_factory=list, description="The law's annexes, when no annex was named.")
+    annex: AnnexText | None = None
+    rows: list[AnnexRowItem] = Field(
+        default_factory=list,
+        description="Table rows: the rows matching query, or one page of the annex's rows.",
+    )
+    total_rows: int = 0
+    offset: int = 0
+    message: str | None = None
+    notice: str = NOT_LEGAL_ADVICE
+
+
 class LawCoverage(BaseModel):
     code: str
     name: str
     article_count: int
+    annex_count: int = 0
     version_date: str | None = Field(
         default=None, description="Date of the stored consolidated version."
     )

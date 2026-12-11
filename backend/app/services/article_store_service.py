@@ -149,7 +149,7 @@ class ArticleStoreService:
         """Forget what was remembered from the store file, after it is replaced."""
         self._code_lookup = None
         self._code_text_cache = {}
-        for name in ("_url_set", "_article_columns"):
+        for name in ("_url_set", "_article_columns", "_annex_tables"):
             self.__dict__.pop(name, None)
 
     def _connect(self) -> sqlite3.Connection:
@@ -427,6 +427,115 @@ class ArticleStoreService:
         if doc_id:
             self._code_text_cache[doc_id] = result
         return result
+
+    # ── Annexes (schema version 3) ───────────────────────────
+
+    @property
+    def has_annexes(self) -> bool:
+        """True if the store holds annex tables (schema version 3+)."""
+        if not self.is_available:
+            return False
+        if not hasattr(self, "_annex_tables"):
+            with self._connect() as conn:
+                names = {r[0] for r in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'")}
+            self._annex_tables = {"annexes", "annex_rows", "annex_rows_fts"} <= names
+        return self._annex_tables
+
+    def annex_counts(self) -> dict[str, int]:
+        """document_id → how many annexes the store holds for that law."""
+        if not self.has_annexes:
+            return {}
+        with self._connect() as conn:
+            return dict(conn.execute(
+                "SELECT document_id, COUNT(*) FROM annexes GROUP BY document_id"))
+
+    def list_annexes(self, document_id: str) -> list[dict[str, Any]]:
+        """A law's annexes in page order, without their text."""
+        if not self.has_annexes:
+            return []
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT annex_id, document_id, code_name, annex_number, annex_norm, title, "
+                "position, row_count, is_repealed, official_url, version_date "
+                "FROM annexes WHERE document_id = ? ORDER BY position", (document_id,),
+            ).fetchall()
+        return [dict(r) | {"is_repealed": bool(r["is_repealed"])} for r in rows]
+
+    def get_annex(self, document_id: str, annex_norm: str) -> dict[str, Any] | None:
+        """One annex with its text blocks, by its number in lookup form ("2", "1-1")."""
+        if not self.has_annexes:
+            return None
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM annexes WHERE document_id = ? AND annex_norm = ? "
+                "ORDER BY position LIMIT 1", (document_id, annex_norm),
+            ).fetchone()
+        if row is None:
+            return None
+        return dict(row) | {
+            "blocks": json.loads(row["blocks_json"]),
+            "is_repealed": bool(row["is_repealed"]),
+        }
+
+    def annex_rows(
+        self, annex_id: str, offset: int = 0, limit: int = 50
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Rows of an annex's tables in page order, one page of them, and the total."""
+        if not self.has_annexes:
+            return [], 0
+        with self._connect() as conn:
+            total = conn.execute(
+                "SELECT COUNT(*) FROM annex_rows WHERE annex_id = ?", (annex_id,)).fetchone()[0]
+            rows = conn.execute(
+                "SELECT * FROM annex_rows WHERE annex_id = ? "
+                "ORDER BY table_index, row_index LIMIT ? OFFSET ?", (annex_id, limit, offset),
+            ).fetchall()
+        return [self._row_to_annex_row(r) for r in rows], total
+
+    def search_annex_rows(
+        self,
+        query: str,
+        limit: int = 10,
+        document_id: str | None = None,
+        annex_id: str | None = None,
+        match_any: bool = False,
+    ) -> list[dict[str, Any]]:
+        """Annex table rows matching the query's word stems, best first."""
+        if not self.has_annexes:
+            return []
+        terms = _stem_terms(query)
+        if not terms:
+            return []
+        sql = (
+            "SELECT r.*, a.annex_number, a.code_name, a.official_url, a.version_date, "
+            "a.title AS annex_title FROM annex_rows_fts f "
+            "JOIN annex_rows r ON r.row_id = f.row_id "
+            "JOIN annexes a ON a.annex_id = r.annex_id "
+            "WHERE annex_rows_fts MATCH ?"
+        )
+        params: list[Any] = [(" OR " if match_any else " ").join(terms)]
+        if document_id:
+            sql += " AND r.document_id = ?"
+            params.append(document_id)
+        if annex_id:
+            sql += " AND r.annex_id = ?"
+            params.append(annex_id)
+        sql += " ORDER BY bm25(annex_rows_fts) LIMIT ?"
+        params.append(limit)
+        try:
+            with self._connect() as conn:
+                rows = conn.execute(sql, params).fetchall()
+        except sqlite3.OperationalError as e:
+            logger.warning("article_store_annex_search_failed", error_type=type(e).__name__)
+            return []
+        return [self._row_to_annex_row(r) for r in rows]
+
+    @staticmethod
+    def _row_to_annex_row(row: sqlite3.Row) -> dict[str, Any]:
+        found = dict(row)
+        found["cells"] = json.loads(found.pop("cells_json"))
+        return found
 
     @staticmethod
     def _row_to_article(row: sqlite3.Row) -> dict[str, Any]:

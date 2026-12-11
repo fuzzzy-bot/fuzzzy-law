@@ -12,6 +12,9 @@ Checks, per code:
     superscript numbers kept apart (126¹ ≠ 1261), FTS index complete
   - faithfulness: every stored line appears word for word in the page text
   - completeness: every line of article text on the page is in the store
+  - annexes: as many annexes as the page has annex labels, every stored annex
+    line word for word on the page, every line of annex text on the page in
+    the store, the row search index complete
   - spot checks: the articles the 2026-10-24 compliance run found broken
 
 Exit code 0 when everything passes, 1 otherwise. Writes a JSON report with
@@ -90,6 +93,7 @@ class PageLine(NamedTuple):
     classes: frozenset[str] = frozenset()
     bare_div: bool = False       # a <div> with no class, outside any table
     outside_articles: bool = False   # in the law's header or signature table
+    annex_label: bool = False    # the label that opens an annex ("დანართი №2")
 
 
 def _page_lines(html_path: Path) -> list[PageLine]:
@@ -101,6 +105,7 @@ def _page_lines(html_path: Path) -> list[PageLine]:
     """
     from bs4 import BeautifulSoup
 
+    from pipeline.parser.annex_parser import is_annex_label
     from pipeline.parser.html_parser import element_text
 
     soup = BeautifulSoup(html_path.read_text("utf-8", errors="replace"), "lxml")
@@ -119,10 +124,13 @@ def _page_lines(html_path: Path) -> list[PageLine]:
         outside = block.find_parent("table", id=_OUTSIDE_ARTICLES_RE) is not None
         text = element_text(block)
         if text:
+            anchored = block.find("a", class_="oldStyleDocumentPart") is not None
             lines.append(PageLine(
                 text, marked, classes,
                 bare_div=block.name == "div" and not classes and not in_table,
                 outside_articles=outside,
+                annex_label=(block.name in ("p", "div") and not in_table
+                             and is_annex_label(text, classes, anchored)),
             ))
     return lines
 
@@ -141,21 +149,38 @@ def _heading_match(line: PageLine) -> re.Match[str] | None:
 
 
 def _headings_on_page(lines: list[PageLine]) -> tuple[set[str], set[str]]:
-    """Article numbers (lookup form) of current and future (bracketed) headings."""
+    """Article numbers (lookup form) of current and future (bracketed) headings.
+
+    Inside an annex only a heading matsne marks as an article counts (and ends
+    the annex); a cell of an annex table that reads like a heading does not.
+    """
     current: set[str] = set()
     future: set[str] = set()
     sup_digits = str.maketrans(_SUP, "0123456789")
+    in_annex = False
     for line in lines:
-        m = _heading_match(line)
-        if not m:
+        if line.annex_label:
+            in_annex = True
             continue
+        m = _heading_match(line)
+        if not m or (in_annex and not line.marked):
+            continue
+        in_annex = False
         number = m.group(2) + (f"-{m.group(3).translate(sup_digits)}" if m.group(3) else "")
         (future if m.group(1) else current).add(number)
     return current, future
 
 
-def _lines_lost(lines: list[PageLine], stored_text: str) -> list[str]:
-    """Lines of article text on the page that are nowhere in the stored law.
+def annex_labels_on_page(lines: list[PageLine]) -> int:
+    """How many annex labels the page has."""
+    return sum(1 for line in lines if line.annex_label)
+
+
+def _lines_lost(lines: list[PageLine], stored_text: str, annex_text: str = "") -> list[str]:
+    """Lines of article or annex text on the page that are nowhere in the stored law.
+
+    Annex text is what stands after an annex label, up to the next heading
+    matsne marks as an article; it is looked for in the stored annexes.
 
     Article text is what stands under an article heading, up to the next
     heading of an article, chapter, part or book. Left out of the comparison:
@@ -167,10 +192,22 @@ def _lines_lost(lines: list[PageLine], stored_text: str) -> list[str]:
     from pipeline.parser.html_parser import AMENDMENT_NOTE_RE, BOOK_RE, CHAPTER_RE, PART_RE
 
     stored = _IGNORED_IN_COMPARISON.sub("", stored_text)
+    stored_annexes = _IGNORED_IN_COMPARISON.sub("", annex_text)
     lost: list[str] = []
     in_article = False
+    in_annex = False
     for line in lines:
         text = line.text
+        if line.annex_label:
+            in_article, in_annex = False, True
+            continue
+        if in_annex and not (line.marked and _heading_match(line)):
+            if len(text) < 400 and AMENDMENT_NOTE_RE.match(text):
+                continue
+            if _IGNORED_IN_COMPARISON.sub("", text) not in stored_annexes:
+                lost.append(text)
+            continue
+        in_annex = False
         if _heading_match(line):
             in_article = True
             continue
@@ -208,6 +245,18 @@ def verify(store: Path, raw_dir: Path | None) -> dict:
     if fts != total:
         failures.append(f"FTS index has {fts} rows for {total} articles")
 
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    has_annexes = {"annexes", "annex_rows", "annex_rows_fts"} <= tables
+    report["annex_rows_total"] = 0
+    if has_annexes:
+        annex_rows = conn.execute("SELECT COUNT(*) FROM annex_rows").fetchone()[0]
+        annex_fts = conn.execute("SELECT COUNT(*) FROM annex_rows_fts").fetchone()[0]
+        report["annex_rows_total"] = annex_rows
+        if annex_fts != annex_rows:
+            failures.append(f"annex row index has {annex_fts} rows for {annex_rows} annex rows")
+    else:
+        failures.append("the store holds no annex tables (schema older than version 3)")
+
     for code in conn.execute("SELECT * FROM codes ORDER BY document_id"):
         doc = code["document_id"]
         rows = conn.execute("SELECT * FROM articles WHERE document_id = ?", (doc,)).fetchall()
@@ -241,6 +290,12 @@ def verify(store: Path, raw_dir: Path | None) -> dict:
             if bad:
                 failures.append(f"{doc}: {label}: {bad[:10]}")
 
+        annexes = conn.execute(
+            "SELECT * FROM annexes WHERE document_id = ? ORDER BY position", (doc,)
+        ).fetchall() if has_annexes else []
+        info["annexes"] = len(annexes)
+        info["annex_rows"] = sum(a["row_count"] for a in annexes)
+
         html = raw_dir / f"{doc}.html" if raw_dir else None
         if html and html.exists():
             lines = _page_lines(html)
@@ -264,7 +319,20 @@ def verify(store: Path, raw_dir: Path | None) -> dict:
             info["lines_not_word_for_word_examples"] = unmatched[:5]
             if unmatched:
                 failures.append(f"{doc}: {len(unmatched)} stored lines differ from the matsne text")
-            lost = _lines_lost(lines, "\n".join(r["content_ka"] for r in rows))
+            annex_text = "\n".join(a["content_ka"] for a in annexes)
+            labels = annex_labels_on_page(lines)
+            info["annexes_on_matsne"] = labels
+            if has_annexes and labels != len(annexes):
+                failures.append(f"{doc}: the page has {labels} annexes, the store {len(annexes)}")
+            annex_unmatched = [(a["annex_number"], line[:80]) for a in annexes
+                               for line in a["content_ka"].split("\n")
+                               if line and line not in page_text]
+            info["annex_lines_not_word_for_word"] = len(annex_unmatched)
+            info["annex_lines_not_word_for_word_examples"] = annex_unmatched[:5]
+            if annex_unmatched:
+                failures.append(
+                    f"{doc}: {len(annex_unmatched)} stored annex lines differ from the matsne text")
+            lost = _lines_lost(lines, "\n".join(r["content_ka"] for r in rows), annex_text)
             info["matsne_lines_not_in_store"] = len(lost)
             info["matsne_lines_not_in_store_examples"] = [line[:80] for line in lost[:5]]
             if lost:

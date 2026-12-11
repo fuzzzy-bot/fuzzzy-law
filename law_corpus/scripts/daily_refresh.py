@@ -139,7 +139,8 @@ def codes_differing(report: dict) -> set[str]:
     return {
         doc for doc, info in report["codes"].items()
         if info.get("lines_not_word_for_word") or info.get("missing_from_store")
-        or info.get("not_on_matsne")
+        or info.get("not_on_matsne") or info.get("annex_lines_not_word_for_word")
+        or info.get("annexes", 0) != info.get("annexes_on_matsne", info.get("annexes", 0))
     }
 
 
