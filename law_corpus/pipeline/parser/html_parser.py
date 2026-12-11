@@ -114,6 +114,8 @@ _SKIP_CLASSES = {
     "gansakutrebulinacilixml",
 }
 _NOTE_CLASSES = {"mypetit"}
+# A bare <div> that starts like a numbered paragraph or sub-point of an article.
+_BARE_PARAGRAPH_RE = re.compile(r"^(?:\d+[" + _SUP + r"]*\.|[ა-ჰ][" + _SUP + r"]*\))\s+\S")
 # Table-layout pages: the content tables that stand outside every article.
 _OUTSIDE_ARTICLES_RE = re.compile(r";(?:HEADER|FOOTER):\d+;_Content$")
 # Classes that mark a <div> as law text when matsne writes it in place of a <p>.
@@ -273,8 +275,10 @@ class HtmlLegalParser(BaseParser):
         Only an element with no block nested in it. Inside a table it is a
         cell's text (a rate, a product, a district) and is read like the
         cells matsne writes as ``<p>``. Outside a table, only a ``<div>``
-        that carries a law-text class or is an anchored article or structure
-        heading; every other one is layout, a label or an amendment note.
+        that carries a law-text class, is an anchored article or structure
+        heading, or starts like a numbered paragraph ("3. …", "ა) …"), which
+        matsne sometimes writes as a bare ``<div>`` after an amendment; every
+        other one is layout, a label or an amendment note.
         """
         if div.find(["p", "div", "td", "table"]) is not None:
             return False
@@ -285,7 +289,7 @@ class HtmlLegalParser(BaseParser):
         if classes & _DIV_TEXT_CLASSES:
             return True
         if not anchor:
-            return False
+            return bool(_BARE_PARAGRAPH_RE.match(" ".join(div.get_text().split())))
         heading = " ".join(div.get_text().split())
         return len(heading) < 300 and any(
             pattern.match(heading)
