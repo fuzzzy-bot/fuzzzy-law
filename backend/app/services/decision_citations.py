@@ -49,6 +49,7 @@ LAW_STEMS: list[tuple[str, str]] = sorted([
     ("პაციენტის უფლებების შესახებ", "patient_rights_law"),
     ("სოციალური დახმარების შესახებ", "social_assistance_law"),
     ("სახელმწიფო პენსიის შესახებ", "state_pension_law"),
+    ("ნარკოლოგიური დახმარების შესახებ", "narcotics_law"),
 ], key=lambda pair: -len(pair[0]))
 
 # Short forms by kind of case, used only when the decision does not define its own.

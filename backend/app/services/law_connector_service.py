@@ -106,6 +106,7 @@ MATSNE_DOCUMENT_NUMBERS = {
     "juvenile_justice_code": "2877281",
     "social_assistance_law": "23098",
     "state_pension_law": "27946",
+    "narcotics_law": "1670322",
 }
 
 CODE_VERSION_COLUMNS = ("version_date", "consolidated_version_date", "consolidated_date")

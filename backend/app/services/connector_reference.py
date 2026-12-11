@@ -158,6 +158,10 @@ LAW_NAMES_EN = {
     "juvenile_justice_code": "Juvenile Justice Code of Georgia",
     "social_assistance_law": "Law of Georgia on Social Assistance",
     "state_pension_law": "Law of Georgia on State Pensions",
+    "narcotics_law": (
+        "Law of Georgia on Narcotic Drugs, Psychotropic Substances, Precursors and "
+        "Narcological Assistance"
+    ),
 }
 
 # ── Everyday words → the law's own words ─────────────────────
@@ -186,6 +190,7 @@ PLAIN_TO_LAW_TERMS: list[tuple[tuple[str, ...], str]] = [
     (("ბავშვის რჩენა", "ბავშვის სარჩო", "ალიმენტ"),
      "ალიმენტის ოდენობის განსაზღვრა სასამართლოს მიერ"),
     (("მეურვე",), "ბავშვისთვის მეურვეობისა და მზრუნველობის დაწესება"),
+    (("ჰაშიშ",), "კანაფის ფისი"),
 ]
 
 
