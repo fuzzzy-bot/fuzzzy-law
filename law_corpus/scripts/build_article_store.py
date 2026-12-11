@@ -15,6 +15,10 @@ URL, retrieval time, the article's real matsne anchor, and whether a row is a
 future wording not yet in force. Readers that select columns by name keep
 working on both versions.
 
+Schema version 3 adds a law's annexes (დანართი): ``annexes`` holds each annex
+with its text in page order, ``annex_rows`` each row of its tables with the
+cells paired to their columns, and ``annex_rows_fts`` searches the rows.
+
 Usage:
     python scripts/build_article_store.py [--parsed-dir DIR] [--out FILE]
 """
@@ -77,15 +81,63 @@ CREATE VIRTUAL TABLE articles_fts USING fts5(
     article_title,
     content_ka
 );
+
+CREATE TABLE annexes (
+    annex_id      TEXT PRIMARY KEY,        -- "narcotics_law.annex_2"
+    document_id   TEXT NOT NULL REFERENCES codes(document_id),
+    code_name     TEXT NOT NULL,
+    annex_number  TEXT NOT NULL,           -- "დანართი №2"
+    annex_norm    TEXT NOT NULL,           -- "2"
+    title         TEXT,
+    position      INTEGER NOT NULL,        -- order on the page, from 1
+    content_ka    TEXT NOT NULL,           -- every line in page order, cells included
+    blocks_json   TEXT NOT NULL,           -- JSON: [{kind: text|table, text, table}]
+    row_count     INTEGER NOT NULL,
+    is_repealed   INTEGER NOT NULL DEFAULT 0,
+    matsne_anchor TEXT,
+    official_url  TEXT NOT NULL,           -- source_url#<matsne_anchor>, else source_url
+    version_date  TEXT
+);
+
+CREATE INDEX idx_annexes_doc_norm ON annexes(document_id, annex_norm);
+
+CREATE TABLE annex_rows (
+    row_id        TEXT PRIMARY KEY,        -- "<annex_id>.t<table>.r<row>"
+    annex_id      TEXT NOT NULL REFERENCES annexes(annex_id),
+    document_id   TEXT NOT NULL,
+    table_index   INTEGER NOT NULL,        -- from 1, in page order
+    row_index     INTEGER NOT NULL,        -- from 1 within its table
+    row_number    TEXT,                    -- the row's own printed number
+    section       TEXT,
+    cells_json    TEXT NOT NULL,           -- JSON: [{column, text}]
+    row_text      TEXT NOT NULL            -- the cells' text, one per line
+);
+
+CREATE INDEX idx_annex_rows_annex ON annex_rows(annex_id, table_index, row_index);
+
+CREATE VIRTUAL TABLE annex_rows_fts USING fts5(
+    row_id UNINDEXED,
+    section,
+    row_text
+);
 """
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 CODE_COLUMNS = (
     "document_id", "code_name", "title_en", "document_number", "source_url",
     "article_count", "publication_id", "version_date", "version_url",
     "retrieved_at", "content_sha256",
+)
+ANNEX_COLUMNS = (
+    "annex_id", "document_id", "code_name", "annex_number", "annex_norm", "title",
+    "position", "content_ka", "blocks_json", "row_count", "is_repealed", "matsne_anchor",
+    "official_url", "version_date",
+)
+ANNEX_ROW_COLUMNS = (
+    "row_id", "annex_id", "document_id", "table_index", "row_index", "row_number",
+    "section", "cells_json", "row_text",
 )
 ARTICLE_COLUMNS = (
     "article_id", "document_id", "code_name", "article_number", "article_norm",
@@ -109,6 +161,49 @@ def _article_norm(article_id: str, article_number: str) -> str:
     return "".join(ch for ch in article_number if ch.isdigit())
 
 
+def annex_lines(annex: dict) -> list[str]:
+    """Every line of a parsed annex in page order: text lines and table cell lines."""
+    lines: list[str] = []
+    for block in annex.get("blocks") or []:
+        if block.get("kind") == "text" and block.get("text"):
+            lines.append(block["text"])
+        elif block.get("table"):
+            lines.extend(block["table"].get("lines") or [])
+    return lines
+
+
+def _insert_annex(
+    conn: sqlite3.Connection, annex: dict, position: int, document_id: str, code_name: str,
+    source_url: str, version_date: str | None,
+) -> None:
+    annex_id = annex["annex_id"]
+    anchor = annex.get("matsne_anchor")
+    tables = [b["table"] for b in annex.get("blocks") or [] if b.get("table")]
+    rows = 0
+    for t, table in enumerate(tables, start=1):
+        columns = table.get("columns") or []
+        for r, row in enumerate(table.get("rows") or [], start=1):
+            cells = row.get("cells") or []
+            paired = [{"column": columns[i] if i < len(columns) else str(i + 1), "text": text}
+                      for i, text in enumerate(cells)]
+            row_id = f"{annex_id}.t{t}.r{r}"
+            row_text = "\n".join(text for text in cells if text)
+            conn.execute(_insert_sql("annex_rows", ANNEX_ROW_COLUMNS), (
+                row_id, annex_id, document_id, t, r, row.get("number"), row.get("section"),
+                json.dumps(paired, ensure_ascii=False), row_text,
+            ))
+            conn.execute("INSERT INTO annex_rows_fts VALUES (?, ?, ?)",
+                         (row_id, row.get("section") or "", row_text))
+            rows += 1
+    conn.execute(_insert_sql("annexes", ANNEX_COLUMNS), (
+        annex_id, document_id, annex.get("code_name") or code_name, annex["annex_number"],
+        annex["annex_norm"], annex.get("title"), position, "\n".join(annex_lines(annex)),
+        json.dumps(annex.get("blocks") or [], ensure_ascii=False), rows,
+        1 if annex.get("is_repealed") else 0, anchor,
+        f"{source_url}#{anchor}" if source_url and anchor else source_url, version_date,
+    ))
+
+
 def build(parsed_dir: Path, out_path: Path) -> dict[str, int]:
     files = sorted(parsed_dir.glob("*.json"))
     if not files:
@@ -123,7 +218,7 @@ def build(parsed_dir: Path, out_path: Path) -> dict[str, int]:
     conn.executescript(SCHEMA)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
-    stats = {"codes": 0, "articles": 0, "paragraphs": 0}
+    stats = {"codes": 0, "articles": 0, "paragraphs": 0, "annexes": 0, "annex_rows": 0}
     for path in files:
         with open(path, "r", encoding="utf-8") as f:
             doc = json.load(f)
@@ -197,6 +292,12 @@ def build(parsed_dir: Path, out_path: Path) -> dict[str, int]:
             stats["articles"] += 1
             stats["paragraphs"] += len(paragraphs)
 
+        for position, annex in enumerate(doc.get("annexes") or [], start=1):
+            _insert_annex(conn, annex, position, document_id, code_name, source_url, version_date)
+            stats["annexes"] += 1
+            stats["annex_rows"] += sum(
+                len((b.get("table") or {}).get("rows") or []) for b in annex.get("blocks") or [])
+
     conn.commit()
     conn.execute("VACUUM")
     conn.close()
@@ -213,7 +314,8 @@ def main() -> None:
     stats = build(args.parsed_dir, args.out)
     print(
         f"  ✓ {stats['codes']} codes, {stats['articles']} articles, "
-        f"{stats['paragraphs']} paragraphs → {args.out} "
+        f"{stats['paragraphs']} paragraphs, {stats['annexes']} annexes with "
+        f"{stats['annex_rows']} table rows → {args.out} "
         f"({args.out.stat().st_size / 1024 / 1024:.1f} MB)"
     )
 
