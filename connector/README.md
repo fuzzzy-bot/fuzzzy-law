@@ -35,6 +35,7 @@ All read-only (`readOnlyHint`), descriptions in English and Georgian.
 | `get_article(code, article, paragraph?, as_of?)` | `GET /articles` `getArticle` | full exact text, paragraphs, link, version date, previous and next article; with `as_of` (a date) the wording that stood on that day |
 | `list_changes(code, since, article?)` | `GET /changes` `listChanges` | articles amended, added or removed since a date, with a link to each version |
 | `browse_code(code, chapter?, offset, limit)` | `GET /structure` `browseCode` | chapters, or article numbers and titles |
+| `get_annex(code, annex?, query?, offset, limit)` | `GET /annexes` `getAnnex` | a law's annexes (დანართი); one annex's own text and notes, its tables and a page of rows; or the rows matching words, each cell with its column |
 | `find_court_practice(query, limit, court?)` | `GET /court-practice` `findCourtPractice` | decisions with case number, court, date, snippet; `none_found` said plainly |
 | `get_court_decision(id, from_passage)` | `GET /court-decision` `getCourtDecision` | a stored decision's own text as the court published it, twenty passages per call, and `law_since_decision`: the stored law articles it cites and whether each changed after the decision date |
 | `verify_citation(code, article, claim, paragraph?, quote?)` | `POST /verify-citation` `verifyCitation` | does the article exist, is it repealed, what it says; with `quote`, whether the quoted words are in it word for word |
@@ -58,7 +59,7 @@ The service reads three SQLite files from one folder (`CONNECTOR_DATA_DIR`) and 
 
 | File | Holds | Written by |
 |---|---|---|
-| `article_store.db` | the current consolidated text of each law, article by article | `law_corpus/scripts/daily_refresh.py` |
+| `article_store.db` | the current consolidated text of each law, article by article, and its annexes, tables row by row | `law_corpus/scripts/daily_refresh.py` |
 | `law_history.db` | earlier wordings of each article, per consolidated version on matsne | `law_corpus/scripts/law_history.py`, then the daily refresh |
 | `court_store.db` | published court decisions cut into passages | `law_corpus/scripts/build_court_store.py` |
 | `status.json` | when the last daily check ran and whether it passed | the daily refresh |

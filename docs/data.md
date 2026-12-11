@@ -13,8 +13,9 @@
 | უზენაესი სასამართლოს გადაწყვეტილებები (დიდი პალატის ჩათვლით) | [supremecourt.ge](https://www.supremecourt.ge), სასამართლოს გამოქვეყნებული კრებულები | ჯერ ხელით, ახალი კრებულების დამატებისას |
 | საკონსტიტუციო სასამართლოს გადაწყვეტილებები | [constcourt.ge](https://www.constcourt.ge) | ჯერ ხელით |
 
-ყოველი კანონი ინახება მუხლ-მუხლ, სიტყვასიტყვით, matsne-ის ბმულით და რედაქციის თარიღით. არაფერი
-გადაწერილი ან შემოკლებული არ არის. საიტებიდან ვიღებთ ისე, როგორც ისინი გვაძლევენ ნებას: ვიცავთ
+ყოველი კანონი ინახება მუხლ-მუხლ, სიტყვასიტყვით, matsne-ის ბმულით და რედაქციის თარიღით. კანონის
+დანართებიც (მუხლების შემდეგ დაბეჭდილი ჩამონათვალი და ცხრილები) ასევე ინახება, ცხრილები სტრიქონ-სტრიქონ.
+არაფერი გადაწერილი ან შემოკლებული არ არის. საიტებიდან ვიღებთ ისე, როგორც ისინი გვაძლევენ ნებას: ვიცავთ
 robots.txt-ის წესებს, ვგზავნით ერთ მოთხოვნას ერთდროულად, არანაკლებ 10 წამის ინტერვალით.
 
 ### როგორ რჩება ახალი
@@ -72,8 +73,9 @@ robots.txt-ის წესებს, ვგზავნით ერთ მო�
 | Supreme Court decisions (including the Grand Chamber) | [supremecourt.ge](https://www.supremecourt.ge), the court's published collections | by hand for now, when new collections are added |
 | Constitutional Court judgments | [constcourt.ge](https://www.constcourt.ge) | by hand for now |
 
-Each law is stored article by article, word for word, with the matsne link and the version date.
-Nothing is rewritten or summarised. We download the way each site allows: robots.txt is followed, one
+Each law is stored article by article, word for word, with the matsne link and the version date. A
+law's annexes (lists and tables printed after its articles) are stored the same way, their tables row
+by row, each cell with its column. Nothing is rewritten or summarised. We download the way each site allows: robots.txt is followed, one
 request at a time, at least 10 seconds apart.
 
 ### How it stays current
